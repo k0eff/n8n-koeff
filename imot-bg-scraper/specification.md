@@ -178,6 +178,23 @@ Recommended starting channels:
 
 Avoid creating one channel per neighborhood initially. There are too many neighborhoods, and apartment type still needs another dimension.
 
+Instead, split by broad market clusters and keep the exact neighborhood as a role mention in the message.
+
+Suggested channel groups:
+
+- `#имоти-center`: Център, Оборище, Докторски паметник, Иван Вазов, Яворов, Лозенец, Медицинска академия, Сердика.
+- `#имоти-east`: Изток, Изгрев, Гео Милев, Редута, Слатина, Дианабад, Дружба 1, Дървеница, Мусагеница, Младост 1, Младост 2, Младост 3, Младост 4.
+- `#имоти-south`: Витоша, Кръстова вада, Манастирски ливади, Малинова долина, Студентски град, Гоце Делчев, Борово, Белите брези, Бъкстон, Павлово, Красно село, Лагера, Хиподрума, Гевгелийски.
+- `#имоти-west`: Красна поляна 1-3, Западен парк, Илинден, Света Троица, Славия, Разсадника, Триъгълника, Толстой, Факултета, Зона Б-5, Зона Б-5-3, Зона Б-18, Зона Б-19, Люлин 1-10, Люлин - Център, Обеля, Обеля 1, Връбница 1, Връбница 2, НПЗ Средец, СПЗ Модерно предградие.
+- `#имоти-north`: Подуяне, Хаджи Димитър, Суха река, Левски, Левски В, Левски Г, Орландовци, Малашевци, Военна рампа, Захарна фабрика, Фондови жилища, Свобода, Надежда 1-4.
+
+If the feed becomes too noisy, split by property type inside each cluster instead of splitting further by neighborhood:
+
+- `1-стайни`
+- `2-стайни`
+- `3-стайни`
+- `other`
+
 Use Discord roles for subscriptions:
 
 - Neighborhood roles, for example `notify-бaнишора`.
@@ -186,6 +203,8 @@ Use Discord roles for subscriptions:
 - Optional `notify-price-drop`.
 
 Workflow messages can mention the relevant roles when needed.
+
+For exact neighborhood subscriptions, use roles instead of channels. That keeps the channel count manageable while still allowing per-neighborhood notifications.
 
 ## Discord Message Format
 

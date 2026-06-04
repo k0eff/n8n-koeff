@@ -1,0 +1,1003 @@
+{
+  "updatedAt": "2026-04-25T20:25:00.000Z",
+  "createdAt": "2026-04-25T19:48:43.716Z",
+  "id": "MtH5OaifLGjtj8Er",
+  "name": "RelaxMascot-imot.bg-v3",
+  "active": false,
+  "isArchived": false,
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "filters": {
+          "q": "from:(notifications@homeheed.com OR kr@koeff.com) (Нови обяви OR \"too many listings\")"
+        }
+      },
+      "id": "3dff3708-1d62-4be7-8410-6530b1b63946",
+      "name": "Gmail Trigger1",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1,
+      "position": [
+        -480,
+        -2060
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "LJo17jyYhcEYvkOK",
+          "name": "RelaxMascot Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.skip }}"
+            }
+          ]
+        }
+      },
+      "id": "89f567a2-7f19-4a04-817b-4ad77aef22a8",
+      "name": "IF Valid Homeheed Mail1",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        -280,
+        -2060
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const msg = $input.item.json;\n\nfunction parseFromText(m) {\n  if (typeof m.from === 'string') return m.from;\n  if (m.from?.text) return m.from.text;\n  if (m.headers?.from) return m.headers.from.replace(/^From:\\s*/i, '');\n  if (m.From) return m.From;\n  return '';\n}\n\nfunction decodeBodyData(data) {\n  if (!data) return '';\n\n  for (const encoding of ['base64url', 'base64']) {\n    try {\n      const decoded = Buffer.from(data, encoding).toString('utf-8');\n      if (decoded) return decoded;\n    } catch {\n      // try next encoding\n    }\n  }\n\n  return '';\n}\n\nfunction collectTextParts(parts, bucket = []) {\n  for (const part of (parts || [])) {\n    if ((part.mimeType === 'text/plain' || part.mimeType === 'text/html') && part.body?.data) {\n      const decoded = decodeBodyData(part.body.data);\n      if (decoded) {\n        bucket.push({ mimeType: part.mimeType, text: decoded });\n      }\n    }\n    if (part.parts) {\n      collectTextParts(part.parts, bucket);\n    }\n  }\n  return bucket;\n}\n\nlet htmlBody = '';\nlet payloadText = '';\nlet collectedParts = [];\nif (typeof msg.html === 'string' && msg.html) {\n  htmlBody = msg.html;\n} else if (msg.text?.html) {\n  htmlBody = msg.text.html;\n} else if (typeof msg.textAsHtml === 'string' && msg.textAsHtml) {\n  htmlBody = msg.textAsHtml;\n} else if (msg.payload?.parts) {\n  collectedParts = collectTextParts(msg.payload.parts);\n  const htmlPart = collectedParts.find(part => part.mimeType === 'text/html');\n  htmlBody = htmlPart ? htmlPart.text : '';\n  payloadText = collectedParts.map(part => part.text).join('\\n');\n} else if (msg.payload?.body?.data) {\n  htmlBody = decodeBodyData(msg.payload.body.data);\n  payloadText = htmlBody;\n}\n\nif (!htmlBody && typeof msg.text === 'string') {\n  htmlBody = msg.text;\n} else if (!htmlBody && typeof msg.text?.text === 'string') {\n  htmlBody = msg.text.text;\n} else if (!htmlBody && typeof msg.snippet === 'string') {\n  htmlBody = msg.snippet;\n}\n\nhtmlBody = htmlBody.replace(/=\\r?\\n/g, '');\nhtmlBody = htmlBody.replace(/=3D/g, '=');\nhtmlBody = htmlBody.replace(/&amp;/g, '&');\n\nconst subject = msg.subject || msg.Subject || msg.headers?.subject || '';\nconst from = parseFromText(msg);\nconst fromLc = from.toLowerCase();\nconst rawText = typeof msg.text === 'string'\n  ? msg.text\n  : (typeof msg.text?.text === 'string' ? msg.text.text : '');\nconst rawSnippet = typeof msg.snippet === 'string' ? msg.snippet : '';\n\nconst searchBody = [htmlBody, payloadText, rawText, rawSnippet]\n  .filter(Boolean)\n  .join('\\n')\n  .replace(/=\\r?\\n/g, '')\n  .replace(/=3D/g, '=')\n  .replace(/&amp;/g, '&')\n  .replace(/&lt;/g, '<')\n  .replace(/&gt;/g, '>');\n\nconst isOriginal = fromLc.includes('homeheed.com');\nconst isForwarded = (fromLc.includes('kr@koeff.com') || fromLc.includes('kr.koeff@gmail.com'))\n  && /forwarded message/i.test(searchBody)\n  && /notifications@homeheed\\.com/i.test(searchBody);\n\nconst skip = !(isOriginal || isForwarded);\n\nreturn {\n  json: {\n    messageId: msg.id || msg.messageId || '',\n    subject,\n    from,\n    isForwarded,\n    htmlBody,\n    payloadText,\n    searchBody,\n    hasTable: htmlBody.includes('<table') && htmlBody.includes('<th'),\n    hasListingLink: /see all|Виж всички|https?:\\/\\/(?:www\\.)?homeheed\\.com\\/(?:day|sendlist)\\//i.test(searchBody),\n    skip,\n  }\n};"
+      },
+      "id": "00a00846-70d1-4d2c-9430-4d5cd612f30d",
+      "name": "Code Normalize Email1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -80,
+        -2060
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.hasTable }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "8a3ade3f-66a2-48fd-9a73-4b8133fed70f",
+      "name": "IF Embedded Table?1",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        120,
+        -2060
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const { htmlBody, messageId } = $input.item.json;\n\nconst tableMatch = htmlBody.match(/<table[\\s\\S]*?<\\/table>/i);\nif (!tableMatch) return [];\n\nconst tableHtml = tableMatch[0];\nconst rowMatches = [...tableHtml.matchAll(/<tr[\\s\\S]*?<\\/tr>/gi)];\nconst results = [];\nlet isHeader = true;\n\nfor (const rowMatch of rowMatches) {\n  if (isHeader) { isHeader = false; continue; }\n\n  const cells = [...rowMatch[0].matchAll(/<td[\\s\\S]*?<\\/td>/gi)]\n    .map(c => c[0].replace(/<[^>]+>/g, '').trim());\n\n  const linkMatch = rowMatch[0].match(/href=\"(https:\\/\\/www\\.homeheed\\.com\\/see\\/[a-z0-9]+)(?:[^\"]*)?\"/);\n  const detailUrl = linkMatch ? linkMatch[1] : null;\n\n  if (cells.length >= 4 && detailUrl) {\n    results.push({\n      json: {\n        messageId,\n        areaName:          cells[0] || null,\n        propertyType:      cells[1] || null,\n        price:             cells[2] || null,\n        sizeM2:            cells[3] || null,\n        euroPerM2:         cells[4] || null,\n        streetText:        cells[5] || null,\n        homeheedDetailUrl: detailUrl,\n        sourceUrl:         null,\n        branch:            'A',\n      }\n    });\n  }\n}\n\nreturn results;"
+      },
+      "id": "ab5f7b64-7b1a-4879-a138-561ab193710c",
+      "name": "Code Parse Embedded Table1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        320,
+        -2180
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const { htmlBody = '', searchBody = '', messageId } = $input.item.json;\n\nconst haystack = [htmlBody, searchBody]\n  .filter(Boolean)\n  .join('\\n')\n  .replace(/=\\r?\\n/g, '')\n  .replace(/=3D/g, '=')\n  .replace(/&amp;/g, '&')\n  .replace(/&lt;/g, '<')\n  .replace(/&gt;/g, '>');\n\nlet listingUrl = null;\nconst directMatch = haystack.match(/https:\\/\\/(?:www\\.)?homeheed\\.com\\/(?:day|sendlist)\\/[^\\s\"'<>]+/i);\nif (directMatch) {\n  listingUrl = directMatch[0];\n}\n\nif (!listingUrl) {\n  const encodedMatch = haystack.match(/[?&](?:q|url)=(https?%3A%2F%2F(?:www%2E)?homeheed%2Ecom%2F(?:day|sendlist)%2F[^&\\s]+)/i);\n  if (encodedMatch) {\n    listingUrl = decodeURIComponent(encodedMatch[1]);\n  }\n}\n\nif (listingUrl) {\n  listingUrl = listingUrl.replace(/[>'\")\\]]+$/g, '');\n}\n\nif (!listingUrl) {\n  throw new Error('No listing URL found in email messageId=' + messageId);\n}\n\nreturn { json: { messageId, listingUrl } };"
+      },
+      "id": "192d931a-2b59-4eac-8432-04a1b201404f",
+      "name": "Code Extract Listing URL1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        320,
+        -1940
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.listingUrl }}",
+        "options": {}
+      },
+      "id": "ffb5bd94-b4e3-4517-b5bf-55969a9f48be",
+      "name": "HTTP Get Listing Page1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        520,
+        -1940
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const html = $input.item.json.body || $input.item.json.data || '';\nconst messageId = $input.item.json.messageId;\n\nconst seen = new Set();\nconst results = [];\n\nfor (const m of html.matchAll(/href=\"(https:\\/\\/www\\.homeheed\\.com\\/see\\/[a-z0-9]+)(?:\\?[^\"]*)?\"/g) ) {\n  const url = m[1];\n  if (!seen.has(url)) {\n    seen.add(url);\n    results.push({\n      json: {\n        messageId,\n        homeheedDetailUrl: url,\n        areaName: null,\n        propertyType: null,\n        price: null,\n        sizeM2: null,\n        euroPerM2: null,\n        streetText: null,\n        sourceUrl: null,\n        branch: 'B',\n      }\n    });\n  }\n}\n\nreturn results;"
+      },
+      "id": "0805d3c1-104a-45ba-8ec8-602da31dfbe0",
+      "name": "Code Parse Detail Links1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        -1940
+      ]
+    },
+    {
+      "parameters": {
+        "batchSize": 5,
+        "options": {}
+      },
+      "id": "4772a2b6-9a77-4edb-97a9-05fffdc525be",
+      "name": "Split In Batches (details)1",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        920,
+        -1940
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.homeheedDetailUrl }}",
+        "options": {}
+      },
+      "id": "d34b9579-59a4-4a79-b297-2cdb24d910b5",
+      "name": "HTTP Get Detail1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        920,
+        -2180
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{ $json.statusCode }}",
+              "operation": "equal",
+              "value2": 200
+            }
+          ]
+        }
+      },
+      "id": "6cdcd65e-8c44-47bc-8819-bf0404dd6ded",
+      "name": "IF statusCode == ",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        1120,
+        -2180
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const body = $input.item.json.body || $input.item.json.data || '';\nconst prev = $input.item.json;\n\nconst srcRe = /href=\"(https?:\\/\\/(?!(?:www\\.)?homeheed\\.com)[^\"]+)\"/;\nconst srcMatch = body.match(srcRe);\n\nlet extra = {};\nif (prev.branch === 'B') {\n  const priceMatch = body.match(/(\\d[\\d\\s]*)\\s*(?:€|EUR)/);\n  const sizeMatch  = body.match(/(\\d+)\\s*m[²2]/i);\n  const euroMatch  = body.match(/(\\d[\\d\\s]*)\\s*(?:€|EUR)\\s*\\/\\s*m[²2]/i);\n  extra = {\n    price:     priceMatch ? priceMatch[1].replace(/\\s/g, '') + ' €' : prev.price,\n    sizeM2:    sizeMatch  ? sizeMatch[1] + ' m²'                     : prev.sizeM2,\n    euroPerM2: euroMatch  ? euroMatch[1].replace(/\\s/g, '') + ' €/m²' : prev.euroPerM2,\n  };\n}\n\nreturn {\n  json: {\n    ...prev,\n    ...extra,\n    sourceUrl:     srcMatch ? srcMatch[1] : null,\n    sourceMissing: !srcMatch,\n  }\n};"
+      },
+      "id": "4949e46d-30da-43c0-a1be-00c8ea341848",
+      "name": "Code Extract Fields + Source URL1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        -2180
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "2da65a71-149c-41b1-88f9-a2d6a7890e48",
+      "name": "Merge Append1",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2,
+      "position": [
+        1520,
+        -2060
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const { homeheedDetailUrl, price, sizeM2 } = $input.item.json;\nconst raw = (homeheedDetailUrl || '') + (price || '') + (sizeM2 || '');\nlet hash = 0;\nfor (const ch of raw) hash = ((hash << 5) - hash + ch.charCodeAt(0)) | 0;\nreturn { json: { ...$input.item.json, dedupKey: Math.abs(hash).toString(16) } };"
+      },
+      "id": "529cf19e-8f6f-4b19-b6cc-ed3cbb0b8015",
+      "name": "Code Dedup Key1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1720,
+        -2060
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "fa26c656-a06c-408d-ac4c-b47e045772eb",
+      "name": "Remove Duplicates1",
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 1,
+      "position": [
+        1920,
+        -2060
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const { areaName, propertyType, price, sizeM2, euroPerM2, homeheedDetailUrl, sourceUrl } = $input.item.json;\n\nconst title  = `**${areaName || '?'}** · ${propertyType || '?'}`;\nconst prices = `💰 ${price || '?'}  |  📐 ${sizeM2 || '?'}  |  📊 ${euroPerM2 || '?'} €/m²`;\nconst hLink  = `🔗 Homeheed: ${homeheedDetailUrl}`;\nconst sLink  = sourceUrl\n  ? `🏠 Оригинал: ${sourceUrl}`\n  : '_source не е намерен_';\n\nreturn {\n  json: {\n    ...$input.item.json,\n    discordContent: [title, prices, hLink, sLink].join('\\n'),\n  }\n};"
+      },
+      "id": "4a29b6a7-dc9c-41b7-b039-3b8025f364d5",
+      "name": "Code Format Discord Message1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2120,
+        -2060
+      ]
+    },
+    {
+      "parameters": {
+        "batchSize": 5,
+        "options": {}
+      },
+      "id": "bb5c7ba2-27be-4129-b1a0-aba0fe8a54fd",
+      "name": "Split In Batches (publish)1",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        2320,
+        -2060
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 500,
+        "unit": "milliseconds"
+      },
+      "id": "f7c9d814-fdd7-4749-9e60-264792742dfe",
+      "name": "Wait 500ms1",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1,
+      "position": [
+        2520,
+        -2060
+      ],
+      "webhookId": "65bc29d6-e3d1-4f3a-ae17-fbc91a79cde2"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.DISCORD_WEBHOOK_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ content: $json.discordContent }) }}",
+        "options": {}
+      },
+      "id": "dcfe2ae1-474e-4747-a373-b4e50f810fd3",
+      "name": "HTTP POST Discord Webhook1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        2720,
+        -2060
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "34dc2039-b02e-4944-9167-6a2fb549e4b2",
+      "name": "Gmail Trigger",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        -480,
+        -1420
+      ],
+      "credentials": {}
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.skip }}"
+            }
+          ]
+        }
+      },
+      "id": "b0672aac-f58c-4ed3-b8bf-dfd3eec8f0fe",
+      "name": "IF Valid Homeheed Mail",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        -280,
+        -1420
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const msg = $input.item.json;\n\nfunction parseFromText(m) {\n  if (typeof m.from === 'string') return m.from;\n  if (m.from?.text) return m.from.text;\n  if (m.headers?.from) return m.headers.from.replace(/^From:\\s*/i, '');\n  if (m.From) return m.From;\n  return '';\n}\n\nfunction decodeBodyData(data) {\n  if (!data) return '';\n\n  for (const encoding of ['base64url', 'base64']) {\n    try {\n      const decoded = Buffer.from(data, encoding).toString('utf-8');\n      if (decoded) return decoded;\n    } catch {\n      // try next encoding\n    }\n  }\n\n  return '';\n}\n\nfunction collectTextParts(parts, bucket = []) {\n  for (const part of (parts || [])) {\n    if ((part.mimeType === 'text/plain' || part.mimeType === 'text/html') && part.body?.data) {\n      const decoded = decodeBodyData(part.body.data);\n      if (decoded) {\n        bucket.push({ mimeType: part.mimeType, text: decoded });\n      }\n    }\n    if (part.parts) {\n      collectTextParts(part.parts, bucket);\n    }\n  }\n  return bucket;\n}\n\nlet htmlBody = '';\nlet payloadText = '';\nlet collectedParts = [];\nif (typeof msg.html === 'string' && msg.html) {\n  htmlBody = msg.html;\n} else if (msg.text?.html) {\n  htmlBody = msg.text.html;\n} else if (typeof msg.textAsHtml === 'string' && msg.textAsHtml) {\n  htmlBody = msg.textAsHtml;\n} else if (msg.payload?.parts) {\n  collectedParts = collectTextParts(msg.payload.parts);\n  const htmlPart = collectedParts.find(part => part.mimeType === 'text/html');\n  htmlBody = htmlPart ? htmlPart.text : '';\n  payloadText = collectedParts.map(part => part.text).join('\\n');\n} else if (msg.payload?.body?.data) {\n  htmlBody = decodeBodyData(msg.payload.body.data);\n  payloadText = htmlBody;\n}\n\nif (!htmlBody && typeof msg.text === 'string') {\n  htmlBody = msg.text;\n} else if (!htmlBody && typeof msg.text?.text === 'string') {\n  htmlBody = msg.text.text;\n} else if (!htmlBody && typeof msg.snippet === 'string') {\n  htmlBody = msg.snippet;\n}\n\nhtmlBody = htmlBody.replace(/=\\r?\\n/g, '');\nhtmlBody = htmlBody.replace(/=3D/g, '=');\nhtmlBody = htmlBody.replace(/&amp;/g, '&');\n\nconst subject = msg.subject || msg.Subject || msg.headers?.subject || '';\nconst from = parseFromText(msg);\nconst fromLc = from.toLowerCase();\nconst rawText = typeof msg.text === 'string'\n  ? msg.text\n  : (typeof msg.text?.text === 'string' ? msg.text.text : '');\nconst rawSnippet = typeof msg.snippet === 'string' ? msg.snippet : '';\n\nconst searchBody = [htmlBody, payloadText, rawText, rawSnippet]\n  .filter(Boolean)\n  .join('\\n')\n  .replace(/=\\r?\\n/g, '')\n  .replace(/=3D/g, '=')\n  .replace(/&amp;/g, '&')\n  .replace(/&lt;/g, '<')\n  .replace(/&gt;/g, '>');\n\nconst isOriginal = fromLc.includes('homeheed.com');\nconst isForwarded = (fromLc.includes('kr@koeff.com') || fromLc.includes('kr.koeff@gmail.com'))\n  && /forwarded message/i.test(searchBody)\n  && /notifications@homeheed\\.com/i.test(searchBody);\n\nconst skip = !(isOriginal || isForwarded);\n\nreturn {\n  json: {\n    messageId: msg.id || msg.messageId || '',\n    subject,\n    from,\n    isForwarded,\n    htmlBody,\n    payloadText,\n    searchBody,\n    hasTable: htmlBody.includes('<table') && htmlBody.includes('<th'),\n    hasListingLink: /see all|Виж всички|https?:\\/\\/(?:www\\.)?homeheed\\.com\\/(?:day|sendlist)\\//i.test(searchBody),\n    skip,\n  }\n};"
+      },
+      "id": "8202286d-0c4f-4b9c-bcf7-a3de3da35bb6",
+      "name": "Code Normalize Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -80,
+        -1420
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.hasTable }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "5edd114a-41c2-431c-b984-3b4eae2f41d7",
+      "name": "IF Embedded Table?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        120,
+        -1420
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const { htmlBody, messageId } = $input.item.json;\n\nconst tableMatch = htmlBody.match(/<table[\\s\\S]*?<\\/table>/i);\nif (!tableMatch) return [];\n\nconst tableHtml = tableMatch[0];\nconst rowMatches = [...tableHtml.matchAll(/<tr[\\s\\S]*?<\\/tr>/gi)];\nconst results = [];\nlet isHeader = true;\n\nfor (const rowMatch of rowMatches) {\n  if (isHeader) { isHeader = false; continue; }\n\n  const cells = [...rowMatch[0].matchAll(/<td[\\s\\S]*?<\\/td>/gi)]\n    .map(c => c[0].replace(/<[^>]+>/g, '').trim());\n\n  const linkMatch = rowMatch[0].match(/href=\"(https:\\/\\/www\\.homeheed\\.com\\/see\\/[a-z0-9]+)(?:[^\"]*)?\"/);\n  const detailUrl = linkMatch ? linkMatch[1] : null;\n\n  if (cells.length >= 4 && detailUrl) {\n    results.push({\n      json: {\n        messageId,\n        areaName:          cells[0] || null,\n        propertyType:      cells[1] || null,\n        price:             cells[2] || null,\n        sizeM2:            cells[3] || null,\n        euroPerM2:         cells[4] || null,\n        streetText:        cells[5] || null,\n        homeheedDetailUrl: detailUrl,\n        sourceUrl:         null,\n        branch:            'A',\n      }\n    });\n  }\n}\n\nreturn results;"
+      },
+      "id": "3d03188e-3ebe-43f3-a3ed-9561a2d1d4ef",
+      "name": "Code Parse Embedded Table",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        320,
+        -1540
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const { htmlBody = '', searchBody = '', messageId } = $input.item.json;\n\nconst haystack = [htmlBody, searchBody]\n  .filter(Boolean)\n  .join('\\n')\n  .replace(/=\\r?\\n/g, '')\n  .replace(/=3D/g, '=')\n  .replace(/&amp;/g, '&')\n  .replace(/&lt;/g, '<')\n  .replace(/&gt;/g, '>');\n\nlet listingUrl = null;\nconst directMatch = haystack.match(/https:\\/\\/(?:www\\.)?homeheed\\.com\\/(?:day|sendlist)\\/[^\\s\"'<>]+/i);\nif (directMatch) {\n  listingUrl = directMatch[0];\n}\n\nif (!listingUrl) {\n  const encodedMatch = haystack.match(/[?&](?:q|url)=(https?%3A%2F%2F(?:www%2E)?homeheed%2Ecom%2F(?:day|sendlist)%2F[^&\\s]+)/i);\n  if (encodedMatch) {\n    listingUrl = decodeURIComponent(encodedMatch[1]);\n  }\n}\n\nif (listingUrl) {\n  listingUrl = listingUrl.replace(/[>'\")\\]]+$/g, '');\n}\n\nif (!listingUrl) {\n  throw new Error('No listing URL found in email messageId=' + messageId);\n}\n\nreturn { json: { messageId, listingUrl } };"
+      },
+      "id": "184be87b-fa79-4233-8cca-858f813dc149",
+      "name": "Code Extract Listing URL",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        320,
+        -1300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.listingUrl }}",
+        "options": {}
+      },
+      "id": "2644c2d2-2bba-4c9a-921d-d95954236342",
+      "name": "HTTP Get Listing Page",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        520,
+        -1300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const html = $input.item.json.body || $input.item.json.data || '';\nconst messageId = $input.item.json.messageId;\n\nconst seen = new Set();\nconst results = [];\n\nfor (const m of html.matchAll(/href=\"(https:\\/\\/www\\.homeheed\\.com\\/see\\/[a-z0-9]+)(?:\\?[^\"]*)?\"/g) ) {\n  const url = m[1];\n  if (!seen.has(url)) {\n    seen.add(url);\n    results.push({\n      json: {\n        messageId,\n        homeheedDetailUrl: url,\n        areaName: null,\n        propertyType: null,\n        price: null,\n        sizeM2: null,\n        euroPerM2: null,\n        streetText: null,\n        sourceUrl: null,\n        branch: 'B',\n      }\n    });\n  }\n}\n\nreturn results;"
+      },
+      "id": "c866f8f2-3365-4b03-9906-105e0aa081b2",
+      "name": "Code Parse Detail Links",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        -1300
+      ]
+    },
+    {
+      "parameters": {
+        "batchSize": 5,
+        "options": {}
+      },
+      "id": "ec8d2fd7-bb35-4166-a5ca-5e12d5597ed9",
+      "name": "Split In Batches (details)",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        920,
+        -1300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.homeheedDetailUrl }}",
+        "options": {}
+      },
+      "id": "ef35f845-02cd-4e23-aeec-67c1eda7b22f",
+      "name": "HTTP Get Detail",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        920,
+        -1540
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{ $json.statusCode }}",
+              "operation": "equal",
+              "value2": 200
+            }
+          ]
+        }
+      },
+      "id": "1668b3c9-13fe-4feb-94a6-d8c837d0cb47",
+      "name": "IF statusCode == 200",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        1120,
+        -1540
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const body = $input.item.json.body || $input.item.json.data || '';\nconst prev = $input.item.json;\n\nconst srcRe = /href=\"(https?:\\/\\/(?!(?:www\\.)?homeheed\\.com)[^\"]+)\"/;\nconst srcMatch = body.match(srcRe);\n\nlet extra = {};\nif (prev.branch === 'B') {\n  const priceMatch = body.match(/(\\d[\\d\\s]*)\\s*(?:€|EUR)/);\n  const sizeMatch  = body.match(/(\\d+)\\s*m[²2]/i);\n  const euroMatch  = body.match(/(\\d[\\d\\s]*)\\s*(?:€|EUR)\\s*\\/\\s*m[²2]/i);\n  extra = {\n    price:     priceMatch ? priceMatch[1].replace(/\\s/g, '') + ' €' : prev.price,\n    sizeM2:    sizeMatch  ? sizeMatch[1] + ' m²'                     : prev.sizeM2,\n    euroPerM2: euroMatch  ? euroMatch[1].replace(/\\s/g, '') + ' €/m²' : prev.euroPerM2,\n  };\n}\n\nreturn {\n  json: {\n    ...prev,\n    ...extra,\n    sourceUrl:     srcMatch ? srcMatch[1] : null,\n    sourceMissing: !srcMatch,\n  }\n};"
+      },
+      "id": "e5d02dcd-98fd-4872-ae06-dad91dfb4b47",
+      "name": "Code Extract Fields + Source URL",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        -1540
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "63210dc9-984b-473e-bb1f-bf60babe9ca6",
+      "name": "Merge Append",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2,
+      "position": [
+        1520,
+        -1420
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const { homeheedDetailUrl, price, sizeM2 } = $input.item.json;\nconst raw = (homeheedDetailUrl || '') + (price || '') + (sizeM2 || '');\nlet hash = 0;\nfor (const ch of raw) hash = ((hash << 5) - hash + ch.charCodeAt(0)) | 0;\nreturn { json: { ...$input.item.json, dedupKey: Math.abs(hash).toString(16) } };"
+      },
+      "id": "3f6b4a27-4979-4e7d-b21c-a4657a63de0b",
+      "name": "Code Dedup Key",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1720,
+        -1420
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "912411c5-29f6-4123-bd01-7b8edc35a9f9",
+      "name": "Remove Duplicates",
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 1,
+      "position": [
+        1920,
+        -1420
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const { areaName, propertyType, price, sizeM2, euroPerM2, homeheedDetailUrl, sourceUrl } = $input.item.json;\n\nconst title  = `**${areaName || '?'}** · ${propertyType || '?'}`;\nconst prices = `💰 ${price || '?'}  |  📐 ${sizeM2 || '?'}  |  📊 ${euroPerM2 || '?'} €/m²`;\nconst hLink  = `🔗 Homeheed: ${homeheedDetailUrl}`;\nconst sLink  = sourceUrl\n  ? `🏠 Оригинал: ${sourceUrl}`\n  : '_source не е намерен_';\n\nreturn {\n  json: {\n    ...$input.item.json,\n    discordContent: [title, prices, hLink, sLink].join('\\n'),\n  }\n};"
+      },
+      "id": "50346d13-c522-4153-a344-b5d892a5bc47",
+      "name": "Code Format Discord Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2120,
+        -1420
+      ]
+    },
+    {
+      "parameters": {
+        "batchSize": 5,
+        "options": {}
+      },
+      "id": "7b94ef68-21d4-481d-9392-f97e57e4827a",
+      "name": "Split In Batches (publish)",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        2320,
+        -1420
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 500,
+        "unit": "milliseconds"
+      },
+      "id": "fa0e0725-07aa-4163-80c4-406aa411cf70",
+      "name": "Wait 500ms",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1,
+      "position": [
+        2520,
+        -1420
+      ],
+      "webhookId": "8b0e72f8-b247-4f60-8bab-80e156ec777d"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $credentials.discordWebhookUrl }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ content: $json.discordContent }) }}",
+        "options": {}
+      },
+      "id": "3611e71a-e080-4cbb-9a0d-12490f626fe6",
+      "name": "HTTP POST Discord Webhook",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        2720,
+        -1420
+      ]
+    }
+  ],
+  "connections": {
+    "Gmail Trigger1": {
+      "main": [
+        [
+          {
+            "node": "Code Normalize Email1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Valid Homeheed Mail1": {
+      "main": [
+        [
+          {
+            "node": "IF Embedded Table?1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code Normalize Email1": {
+      "main": [
+        [
+          {
+            "node": "IF Valid Homeheed Mail1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Embedded Table?1": {
+      "main": [
+        [
+          {
+            "node": "Code Parse Embedded Table1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Code Extract Listing URL1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code Parse Embedded Table1": {
+      "main": [
+        [
+          {
+            "node": "HTTP Get Detail1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code Extract Listing URL1": {
+      "main": [
+        [
+          {
+            "node": "HTTP Get Listing Page1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Get Listing Page1": {
+      "main": [
+        [
+          {
+            "node": "Code Parse Detail Links1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code Parse Detail Links1": {
+      "main": [
+        [
+          {
+            "node": "Split In Batches (details)1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split In Batches (details)1": {
+      "main": [
+        [
+          {
+            "node": "HTTP Get Detail1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Get Detail1": {
+      "main": [
+        [
+          {
+            "node": "IF statusCode == ",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF statusCode == ": {
+      "main": [
+        [
+          {
+            "node": "Code Extract Fields + Source URL1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code Extract Fields + Source URL1": {
+      "main": [
+        [
+          {
+            "node": "Merge Append1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Append1": {
+      "main": [
+        [
+          {
+            "node": "Code Dedup Key1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code Dedup Key1": {
+      "main": [
+        [
+          {
+            "node": "Remove Duplicates1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remove Duplicates1": {
+      "main": [
+        [
+          {
+            "node": "Code Format Discord Message1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code Format Discord Message1": {
+      "main": [
+        [
+          {
+            "node": "Split In Batches (publish)1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split In Batches (publish)1": {
+      "main": [
+        [
+          {
+            "node": "Wait 500ms1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 500ms1": {
+      "main": [
+        [
+          {
+            "node": "HTTP POST Discord Webhook1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code Normalize Email": {
+      "main": [
+        [
+          {
+            "node": "IF Valid Homeheed Mail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Valid Homeheed Mail": {
+      "main": [
+        [
+          {
+            "node": "IF Embedded Table?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Embedded Table?": {
+      "main": [
+        [
+          {
+            "node": "Code Parse Embedded Table",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Code Extract Listing URL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code Parse Embedded Table": {
+      "main": [
+        [
+          {
+            "node": "HTTP Get Detail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code Extract Listing URL": {
+      "main": [
+        [
+          {
+            "node": "HTTP Get Listing Page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Get Listing Page": {
+      "main": [
+        [
+          {
+            "node": "Code Parse Detail Links",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code Parse Detail Links": {
+      "main": [
+        [
+          {
+            "node": "Split In Batches (details)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split In Batches (details)": {
+      "main": [
+        [
+          {
+            "node": "HTTP Get Detail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Get Detail": {
+      "main": [
+        [
+          {
+            "node": "IF statusCode == 200",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF statusCode == 200": {
+      "main": [
+        [
+          {
+            "node": "Code Extract Fields + Source URL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code Extract Fields + Source URL": {
+      "main": [
+        [
+          {
+            "node": "Merge Append",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Append": {
+      "main": [
+        [
+          {
+            "node": "Code Dedup Key",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code Dedup Key": {
+      "main": [
+        [
+          {
+            "node": "Remove Duplicates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remove Duplicates": {
+      "main": [
+        [
+          {
+            "node": "Code Format Discord Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code Format Discord Message": {
+      "main": [
+        [
+          {
+            "node": "Split In Batches (publish)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split In Batches (publish)": {
+      "main": [
+        [
+          {
+            "node": "Wait 500ms",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 500ms": {
+      "main": [
+        [
+          {
+            "node": "HTTP POST Discord Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "pinData": {},
+  "versionId": "76cf5b83-e3f5-4731-a61c-4e8a414a0203",
+  "activeVersionId": null,
+  "triggerCount": 0,
+  "shared": [],
+  "activeVersion": null,
+  "tags": []
+}

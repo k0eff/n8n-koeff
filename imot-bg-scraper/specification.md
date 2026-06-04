@@ -281,3 +281,5 @@ Message wording should be cautious:
 - Added price-change history requirements.
 - Added twice-daily removed detector requirements with rate-limit protection.
 - Proposed Discord channel and role-based subscription model.
+- Organized repository support files into `tooling/n8n/` and `workflows/`.
+- Added guidance that n8n runtime artifacts, workflow responses, execution dumps, credentials, and webhook URLs must stay out of git.

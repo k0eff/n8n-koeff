@@ -1,0 +1,9 @@
+.DS_Store
+.env
+.env.*
+!.env.example
+
+# n8n runtime/debug artifacts can contain credentials, webhooks, emails, and payloads.
+tooling/n8n/artifacts/
+*.local.json
+

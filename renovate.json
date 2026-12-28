@@ -3,5 +3,6 @@
   "extends": [
     "github>k0eff/koeff-gitroot-main//tools/updates/renovate/global",
     "github>k0eff/koeff-gitroot-main//tools/updates/renovate/dormant"
-  ]
+  ],
+  "commitMessagePrefix": "[#1]"
 }
